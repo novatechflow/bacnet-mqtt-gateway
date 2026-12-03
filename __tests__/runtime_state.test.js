@@ -138,6 +138,22 @@ describe('RuntimeState', () => {
         }));
     });
 
+    test('reopening a database preserves telemetry and device state', async () => {
+        const { RuntimeState } = require('../src/runtime_state');
+        const first = await new RuntimeState().init();
+        await first.upsertDeviceState({ deviceId: '114', address: '10.0.0.1' });
+        await first.saveObjectTelemetry('114', '2_202', { value: 42, name: 'Room Temp' });
+        await new Promise((resolve, reject) => first.db.close(err => err ? reject(err) : resolve()));
+
+        const reopened = await new RuntimeState().init();
+        try {
+            expect(await reopened.getDeviceState('114')).toEqual(expect.objectContaining({ address: '10.0.0.1' }));
+            expect(await reopened.getLatestObjectState('114', '2_202')).toEqual(expect.objectContaining({ value: 42 }));
+        } finally {
+            await new Promise((resolve, reject) => reopened.db.close(err => err ? reject(err) : resolve()));
+        }
+    });
+
     test('db helper methods reject database errors', async () => {
         const { RuntimeState } = require('../src/runtime_state');
         const state = new RuntimeState();
