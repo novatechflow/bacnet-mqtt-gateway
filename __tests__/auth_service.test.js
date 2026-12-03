@@ -55,6 +55,24 @@ describe('AuthService', () => {
         expect(validated).toBeTruthy();
     });
 
+    test('reopening an existing database preserves credentials and refresh tokens', async () => {
+        const { AuthService } = require('../src/auth_service');
+        const first = new AuthService();
+        const password = await first.init();
+        const admin = await first.findUser('admin');
+        const refresh = await first.generateRefreshToken(admin.id);
+        await new Promise((resolve, reject) => first.db.close(err => err ? reject(err) : resolve()));
+
+        const reopened = new AuthService();
+        try {
+            expect(await reopened.init()).toBeNull();
+            expect(await reopened.validateUser('admin', password)).toEqual(admin);
+            expect(await reopened.rotateRefreshToken(refresh)).toBeTruthy();
+        } finally {
+            await new Promise((resolve, reject) => reopened.db.close(err => err ? reject(err) : resolve()));
+        }
+    });
+
     test('refresh token rotation', async () => {
         const { AuthService } = require('../src/auth_service');
         const service = new AuthService();

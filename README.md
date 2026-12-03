@@ -2,6 +2,8 @@
 
 BACnet MQTT Gateway connects BACnet devices to MQTT and is designed to survive production conditions, not just lab demos. It is written in Node.js and now includes bounded polling, SQLite-backed runtime state, explicit freshness metadata, and operational metrics for larger deployments.
 
+Requires Node.js 26 or newer. Database operations use Node's built-in SQLite in a worker thread; existing `auth.db` and `runtime.db` files are reused without conversion. No SQLite native addon or compiler toolchain is required.
+
 For BACnet connection the [Node BACstack](https://github.com/fh1ch/node-bacstack) is used.
 
 Pull prebuilt image:
