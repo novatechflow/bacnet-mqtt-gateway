@@ -4,6 +4,8 @@ BACnet MQTT Gateway connects BACnet devices to MQTT and is designed to survive p
 
 Requires Node.js 26 or newer. Database operations use Node's built-in SQLite in a worker thread; existing `auth.db` and `runtime.db` files are reused without conversion. No SQLite native addon or compiler toolchain is required.
 
+Docker releases support `linux/amd64` and `linux/arm64`. ARMv7 images are no longer published as of v1.7.0 because the Node 26 base image does not support ARMv7.
+
 For BACnet connection the [Node BACstack](https://github.com/fh1ch/node-bacstack) is used.
 
 Pull prebuilt image:

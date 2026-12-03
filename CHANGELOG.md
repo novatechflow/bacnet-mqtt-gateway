@@ -1,5 +1,13 @@
 # Changelog
 
+## V1.7.0
+
+- Replaced the native sqlite3 addon with Node.js built-in SQLite in a worker thread, keeping database operations off the gateway event loop. Existing `data/auth.db` and `data/runtime.db` files are reused without conversion; credentials, refresh tokens, device state, and telemetry are preserved.
+- Removed the native SQLite build chain and its vulnerable tar dependency, and updated dependency overrides to resolve all 28 open Dependabot alerts.
+- Requires Node.js 26 or newer, including the Docker runtime. The Docker image no longer needs the SQLite compiler toolchain.
+- Docker images are published for `linux/amd64` and `linux/arm64`. ARMv7 images are no longer published because the Node 26 base image does not support that architecture.
+- Included dependency updates since v1.6.3 and added database persistence and worker error-handling regression tests. Release publishing now requires the test suite to pass.
+
 ## V1.6.0
 
 - Reworked BACnet polling into a bounded scheduler with queueing, device-class intervals, exponential backoff, and circuit breaking to protect large deployments from poll storms.
