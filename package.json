@@ -1,6 +1,6 @@
 {
   "name": "bacnet-mqtt-gateway",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Production-ready BACnet to MQTT gateway with bounded polling, SQLite runtime state, and observability",
   "main": "src/app.js",
   "scripts": {

@@ -1,7 +1,7 @@
 openapi: 3.0.0
 info:
   title: BACnet MQTT Gateway API
-  version: 1.6.0
+  version: 1.7.0
   description: API for managing and interacting with the BACnet MQTT Gateway, including runtime health for production deployments.
 
 servers:
