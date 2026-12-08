@@ -4,13 +4,14 @@ const cors = require('cors');
 const { json } = require('body-parser');
 const { logger } = require('./common');
 const swaggerUi = require('swagger-ui-express'); 
-const YAML = require('yamljs'); 
+const YAML = require('yaml');
+const { readFileSync } = require('node:fs');
 const path = require('path'); 
 const rateLimit = require('express-rate-limit');
 
 const port = config.get('httpServer.port');
 const openapiDocument = buildOpenApiDocument(
-    YAML.load(path.join(__dirname, '../openapi.yaml')),
+    YAML.parse(readFileSync(path.join(__dirname, '../openapi.yaml'), 'utf8')),
     getOpenApiServerUrl()
 );
 
