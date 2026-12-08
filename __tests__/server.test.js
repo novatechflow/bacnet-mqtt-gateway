@@ -25,7 +25,6 @@ describe('Server helper methods', () => {
         jest.doMock('cors', () => jest.fn(() => jest.fn()));
         jest.doMock('body-parser', () => ({ json: jest.fn(() => jest.fn()) }));
         jest.doMock('swagger-ui-express', () => ({ serve: jest.fn(), setup: jest.fn(() => jest.fn()) }));
-        jest.doMock('yamljs', () => ({ load: jest.fn(() => ({})) }));
         jest.doMock('express-rate-limit', () => {
             rateLimitMock = jest.fn(() => jest.fn());
             return rateLimitMock;

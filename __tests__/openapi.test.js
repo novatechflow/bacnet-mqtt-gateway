@@ -1,10 +1,11 @@
-const YAML = require('yamljs');
+const YAML = require('yaml');
+const { readFileSync } = require('node:fs');
 
 describe('OpenAPI regression coverage', () => {
     let spec;
 
     beforeAll(() => {
-        spec = YAML.load('openapi.yaml');
+        spec = YAML.parse(readFileSync('openapi.yaml', 'utf8'));
     });
 
     test('defines JWT bearer auth so Swagger UI can authorize protected routes', () => {
