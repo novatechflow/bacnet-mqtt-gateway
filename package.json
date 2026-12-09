@@ -27,7 +27,7 @@
     "express-rate-limit": "^8.7.5",
     "glob-parent": ">=7.0.0",
     "jsonwebtoken": "^9.0.3",
-    "mqtt": ">=5.16.1",
+    "mqtt": ">=5.17.0",
     "node-schedule": "^2.1.2",
     "swagger-ui-express": "^5.0.1",
     "utf-8-validate": ">=6.1.0",
