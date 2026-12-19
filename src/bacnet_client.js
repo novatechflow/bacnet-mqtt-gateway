@@ -6,6 +6,8 @@ const { BacnetConfig } = require('./bacnet_config');
 const { DeviceObjectId, DeviceObject, logger } = require('./common');
 const { RuntimeState } = require('./runtime_state');
 
+const { PropertyIdentifier, ObjectType, ApplicationTags } = bacnet.enum;
+
 class BacnetClient extends EventEmitter {
     constructor(options = {}) {
         super();
@@ -74,10 +76,11 @@ class BacnetClient extends EventEmitter {
                 options.maxSegments = maxSegments;
             }
         }
+        // Keep the gateway's existing config key while passing bacstack's maxApdu option.
         if (config.has('bacnet.maxAdpu')) {
-            const maxAdpu = parseInt(config.get('bacnet.maxAdpu'), 10);
-            if (!Number.isNaN(maxAdpu)) {
-                options.maxAdpu = maxAdpu;
+            const maxApdu = parseInt(config.get('bacnet.maxAdpu'), 10);
+            if (!Number.isNaN(maxApdu)) {
+                options.maxApdu = maxApdu;
             }
         }
         return options;
@@ -300,8 +303,8 @@ class BacnetClient extends EventEmitter {
             successCount += 1;
             this.metrics.totalObjectsRead += 1;
             const object = entry.result.value;
-            const presentValue = this._findValueById(object.values[0].values, bacnet.enum.PropertyIds.PROP_PRESENT_VALUE);
-            const objectName = this._findValueById(object.values[0].values, bacnet.enum.PropertyIds.PROP_OBJECT_NAME);
+            const presentValue = this._findValueById(object.values[0].values, PropertyIdentifier.PRESENT_VALUE);
+            const objectName = this._findValueById(object.values[0].values, PropertyIdentifier.OBJECT_NAME);
             const acquiredAt = completedAt;
             const freshnessMs = runtime.polling.freshnessMs;
 
@@ -394,9 +397,9 @@ class BacnetClient extends EventEmitter {
 
     _readObjectList(deviceAddress, deviceId, callback) {
         const requestArray = [{
-            objectId: { type: bacnet.enum.ObjectTypes.OBJECT_DEVICE, instance: deviceId },
+            objectId: { type: ObjectType.DEVICE, instance: deviceId },
             properties: [
-                { id: bacnet.enum.PropertyIds.PROP_OBJECT_LIST }
+                { id: PropertyIdentifier.OBJECT_LIST }
             ]
         }];
         this.client.readPropertyMultiple(deviceAddress, requestArray, this._buildRequestOptions(), callback);
@@ -423,10 +426,10 @@ class BacnetClient extends EventEmitter {
 
     _readObjectListArrayIndex(deviceAddress, deviceId, arrayIndex) {
         return new Promise((resolve, reject) => {
-            const objectId = { type: bacnet.enum.ObjectTypes.OBJECT_DEVICE, instance: deviceId };
+            const objectId = { type: ObjectType.DEVICE, instance: deviceId };
             const options = this._buildRequestOptions();
             options.arrayIndex = arrayIndex;
-            this.client.readProperty(deviceAddress, objectId, bacnet.enum.PropertyIds.PROP_OBJECT_LIST, options, (error, value) => {
+            this.client.readProperty(deviceAddress, objectId, PropertyIdentifier.OBJECT_LIST, options, (error, value) => {
                 if (error) {
                     reject(error);
                 } else {
@@ -494,12 +497,12 @@ class BacnetClient extends EventEmitter {
 
     _readObjectFull(deviceAddress, type, instance) {
         return this._readObject(deviceAddress, type, instance, [
-            { id: bacnet.enum.PropertyIds.PROP_OBJECT_IDENTIFIER },
-            { id: bacnet.enum.PropertyIds.PROP_OBJECT_NAME },
-            { id: bacnet.enum.PropertyIds.PROP_OBJECT_TYPE },
-            { id: bacnet.enum.PropertyIds.PROP_DESCRIPTION },
-            { id: bacnet.enum.PropertyIds.PROP_UNITS },
-            { id: bacnet.enum.PropertyIds.PROP_PRESENT_VALUE }
+            { id: PropertyIdentifier.OBJECT_IDENTIFIER },
+            { id: PropertyIdentifier.OBJECT_NAME },
+            { id: PropertyIdentifier.OBJECT_TYPE },
+            { id: PropertyIdentifier.DESCRIPTION },
+            { id: PropertyIdentifier.UNITS },
+            { id: PropertyIdentifier.PRESENT_VALUE }
         ]);
     }
 
@@ -520,10 +523,10 @@ class BacnetClient extends EventEmitter {
 
     _readObjectBasic(deviceAddress, type, instance) {
         return this._readObject(deviceAddress, type, instance, [
-            { id: bacnet.enum.PropertyIds.PROP_OBJECT_IDENTIFIER },
-            { id: bacnet.enum.PropertyIds.PROP_OBJECT_NAME },
-            { id: bacnet.enum.PropertyIds.PROP_OBJECT_TYPE },
-            { id: bacnet.enum.PropertyIds.PROP_PRESENT_VALUE }
+            { id: PropertyIdentifier.OBJECT_IDENTIFIER },
+            { id: PropertyIdentifier.OBJECT_NAME },
+            { id: PropertyIdentifier.OBJECT_TYPE },
+            { id: PropertyIdentifier.PRESENT_VALUE }
         ]);
     }
 
@@ -533,12 +536,12 @@ class BacnetClient extends EventEmitter {
             objectId.type,
             objectId.instance,
             [
-                { id: bacnet.enum.PropertyIds.PROP_OBJECT_IDENTIFIER },
-                { id: bacnet.enum.PropertyIds.PROP_OBJECT_NAME },
-                { id: bacnet.enum.PropertyIds.PROP_OBJECT_TYPE },
-                { id: bacnet.enum.PropertyIds.PROP_DESCRIPTION },
-                { id: bacnet.enum.PropertyIds.PROP_UNITS },
-                { id: bacnet.enum.PropertyIds.PROP_PRESENT_VALUE }
+                { id: PropertyIdentifier.OBJECT_IDENTIFIER },
+                { id: PropertyIdentifier.OBJECT_NAME },
+                { id: PropertyIdentifier.OBJECT_TYPE },
+                { id: PropertyIdentifier.DESCRIPTION },
+                { id: PropertyIdentifier.UNITS },
+                { id: PropertyIdentifier.PRESENT_VALUE }
             ],
             `full metadata ${objectId.type}/${objectId.instance}`
         );
@@ -552,10 +555,10 @@ class BacnetClient extends EventEmitter {
             objectId.type,
             objectId.instance,
             [
-                { id: bacnet.enum.PropertyIds.PROP_OBJECT_IDENTIFIER },
-                { id: bacnet.enum.PropertyIds.PROP_OBJECT_NAME },
-                { id: bacnet.enum.PropertyIds.PROP_OBJECT_TYPE },
-                { id: bacnet.enum.PropertyIds.PROP_PRESENT_VALUE }
+                { id: PropertyIdentifier.OBJECT_IDENTIFIER },
+                { id: PropertyIdentifier.OBJECT_NAME },
+                { id: PropertyIdentifier.OBJECT_TYPE },
+                { id: PropertyIdentifier.PRESENT_VALUE }
             ],
             `basic metadata ${objectId.type}/${objectId.instance}`
         );
@@ -572,8 +575,8 @@ class BacnetClient extends EventEmitter {
 
     _readObjectPresentValue(deviceAddress, type, instance) {
         return this._readObject(deviceAddress, type, instance, [
-            { id: bacnet.enum.PropertyIds.PROP_PRESENT_VALUE },
-            { id: bacnet.enum.PropertyIds.PROP_OBJECT_NAME }
+            { id: PropertyIdentifier.PRESENT_VALUE },
+            { id: PropertyIdentifier.OBJECT_NAME }
         ]);
     }
 
@@ -592,8 +595,8 @@ class BacnetClient extends EventEmitter {
             values: [{
                 objectId,
                 values: [
-                    { id: bacnet.enum.PropertyIds.PROP_OBJECT_IDENTIFIER, value: [{ value: objectId }] },
-                    { id: bacnet.enum.PropertyIds.PROP_OBJECT_TYPE, value: [{ value: objectId.type }] }
+                    { id: PropertyIdentifier.OBJECT_IDENTIFIER, value: [{ value: objectId }] },
+                    { id: PropertyIdentifier.OBJECT_TYPE, value: [{ value: objectId.type }] }
                 ]
             }]
         };
@@ -671,11 +674,11 @@ class BacnetClient extends EventEmitter {
         const deviceObjectId = new DeviceObjectId(objectInfo.type, objectInfo.instance);
 
         const objectProperties = object.values[0].values;
-        const name = this._findValueById(objectProperties, bacnet.enum.PropertyIds.PROP_OBJECT_NAME);
-        const description = this._findValueById(objectProperties, bacnet.enum.PropertyIds.PROP_DESCRIPTION);
-        const type = this._findValueById(objectProperties, bacnet.enum.PropertyIds.PROP_OBJECT_TYPE);
-        const units = this._findValueById(objectProperties, bacnet.enum.PropertyIds.PROP_UNITS);
-        const presentValue = this._findValueById(objectProperties, bacnet.enum.PropertyIds.PROP_PRESENT_VALUE);
+        const name = this._findValueById(objectProperties, PropertyIdentifier.OBJECT_NAME);
+        const description = this._findValueById(objectProperties, PropertyIdentifier.DESCRIPTION);
+        const type = this._findValueById(objectProperties, PropertyIdentifier.OBJECT_TYPE);
+        const units = this._findValueById(objectProperties, PropertyIdentifier.UNITS);
+        const presentValue = this._findValueById(objectProperties, PropertyIdentifier.PRESENT_VALUE);
 
         return new DeviceObject(deviceObjectId, name, description, type, units, presentValue);
     }
@@ -739,26 +742,26 @@ class BacnetClient extends EventEmitter {
 
             if (bacnetApplicationTag !== undefined && typeof bacnetApplicationTag === 'number') {
                 bacnetType = bacnetApplicationTag;
-                if (bacnetType === bacnet.enum.ApplicationTags.BACNET_APPLICATION_TAG_BOOLEAN) {
+                if (bacnetType === ApplicationTags.BOOLEAN) {
                     bacnetValue = valueToWrite ? 1 : 0;
                 }
             } else {
                 if (typeof valueToWrite === 'number') {
                     bacnetType = Number.isInteger(valueToWrite)
-                        ? bacnet.enum.ApplicationTags.BACNET_APPLICATION_TAG_SIGNED_INT
-                        : bacnet.enum.ApplicationTags.BACNET_APPLICATION_TAG_REAL;
+                        ? ApplicationTags.SIGNED_INTEGER
+                        : ApplicationTags.REAL;
                 } else if (typeof valueToWrite === 'boolean') {
-                    bacnetType = bacnet.enum.ApplicationTags.BACNET_APPLICATION_TAG_BOOLEAN;
+                    bacnetType = ApplicationTags.BOOLEAN;
                     bacnetValue = valueToWrite ? 1 : 0;
                 } else if (typeof valueToWrite === 'string') {
                     const numVal = parseFloat(valueToWrite);
                     if (!isNaN(numVal)) {
                         bacnetType = Number.isInteger(numVal)
-                            ? bacnet.enum.ApplicationTags.BACNET_APPLICATION_TAG_SIGNED_INT
-                            : bacnet.enum.ApplicationTags.BACNET_APPLICATION_TAG_REAL;
+                            ? ApplicationTags.SIGNED_INTEGER
+                            : ApplicationTags.REAL;
                         bacnetValue = numVal;
                     } else {
-                        bacnetType = bacnet.enum.ApplicationTags.BACNET_APPLICATION_TAG_CHARACTER_STRING;
+                        bacnetType = ApplicationTags.CHARACTER_STRING;
                     }
                 } else {
                     reject(new Error(`Unsupported value type for BACnet write: ${typeof valueToWrite} (and no BACnetApplicationTag provided)`));
@@ -767,7 +770,8 @@ class BacnetClient extends EventEmitter {
             }
 
             const values = [{ type: bacnetType, value: bacnetValue }];
-            const options = this._buildRequestOptions(priority);
+            // An undefined priority makes bacstack encode an invalid priority field.
+            const options = this._buildRequestOptions(priority ?? bacnet.enum.ASN1_NO_PRIORITY);
 
             this.client.writeProperty(deviceAddress, objectId, propertyId, values, options, (err, val) => {
                 if (err) {
