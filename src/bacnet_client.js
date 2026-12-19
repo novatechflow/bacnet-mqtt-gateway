@@ -8,6 +8,10 @@ const { RuntimeState } = require('./runtime_state');
 
 const { PropertyIdentifier, ObjectType, ApplicationTags } = bacnet.enum;
 
+function preserveZeroForBacstack(value) {
+    return value === 0 ? '0' : value;
+}
+
 class BacnetClient extends EventEmitter {
     constructor(options = {}) {
         super();
@@ -79,7 +83,7 @@ class BacnetClient extends EventEmitter {
         if (config.has('bacnet.maxAdpu')) {
             const maxApdu = parseInt(config.get('bacnet.maxAdpu'), 10);
             if (!Number.isNaN(maxApdu)) {
-                options.maxApdu = maxApdu;
+                options.maxApdu = preserveZeroForBacstack(maxApdu);
             }
         }
         return options;
@@ -427,7 +431,7 @@ class BacnetClient extends EventEmitter {
         return new Promise((resolve, reject) => {
             const objectId = { type: ObjectType.DEVICE, instance: deviceId };
             const options = this._buildRequestOptions();
-            options.arrayIndex = arrayIndex === 0 ? '0' : arrayIndex;
+            options.arrayIndex = preserveZeroForBacstack(arrayIndex);
             this.client.readProperty(deviceAddress, objectId, PropertyIdentifier.OBJECT_LIST, options, (error, value) => {
                 if (error) {
                     reject(error);

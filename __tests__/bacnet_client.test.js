@@ -194,7 +194,7 @@ describe('BacnetClient', () => {
         cleanup(client);
     });
 
-    test('bacstack encodes Object_List array index zero for the discovery count', async () => {
+    async function createLoopbackClient() {
         const Bacstack = jest.requireActual('bacstack');
         const transport = new (require('events').EventEmitter)();
         transport.open = jest.fn();
@@ -207,7 +207,11 @@ describe('BacnetClient', () => {
         const { BacnetClient } = require('../src/bacnet_client');
         const client = new BacnetClient({ runtimeState, bacnetConfig });
         await client.ready;
+        return { client, stack, transport };
+    }
 
+    test('bacstack encodes Object_List array index zero for the discovery count', async () => {
+        const { client, stack, transport } = await createLoopbackClient();
         const onRead = jest.fn();
         stack.once('readProperty', onRead);
         const count = client._readObjectListCount('192.0.2.1', 123);
@@ -442,6 +446,27 @@ describe('BacnetClient', () => {
             expect.objectContaining({ status: 'failed' })
         );
 
+        cleanup(client);
+    });
+
+    test.each([
+        [0, 0x70],
+        [4, 0x74]
+    ])('bacstack encodes maxApdu %i and omits unspecified write priority', async (maxAdpu, expectedLimits) => {
+        process.env.NODE_CONFIG = JSON.stringify({ bacnet: { maxSegments: 112, maxAdpu } });
+        const { client, stack, transport } = await createLoopbackClient();
+        const onWrite = jest.fn();
+        stack.once('writeProperty', onWrite);
+
+        const write = client.writeProperty('192.0.2.1', { type: 2, instance: 1 }, 85, -7);
+        const [buffer, length] = transport.send.mock.calls[0];
+        expect(buffer[7]).toBe(expectedLimits);
+        expect(buffer.subarray(length - 4, length)).toEqual(Buffer.from([0x3e, 0x31, 0xf9, 0x3f]));
+        const [{ address, invokeId, request }] = onWrite.mock.calls[0];
+        expect(request.value.priority).toBe(16);
+        const { ConfirmedServiceChoice } = require('bacstack').enum;
+        stack.simpleAckResponse(address, ConfirmedServiceChoice.WRITE_PROPERTY, invokeId);
+        await expect(write).resolves.toBeUndefined();
         cleanup(client);
     });
 
