@@ -16,24 +16,7 @@ jest.mock('bacstack', () => {
         emitter.whoIs = mockWhoIs;
         return emitter;
     });
-    ctor.enum = {
-        ObjectTypes: { OBJECT_DEVICE: 8 },
-        PropertyIds: {
-            PROP_OBJECT_LIST: 76,
-            PROP_PRESENT_VALUE: 85,
-            PROP_OBJECT_NAME: 77,
-            PROP_OBJECT_IDENTIFIER: 75,
-            PROP_OBJECT_TYPE: 79,
-            PROP_DESCRIPTION: 28,
-            PROP_UNITS: 117
-        },
-        ApplicationTags: {
-            BACNET_APPLICATION_TAG_BOOLEAN: 1,
-            BACNET_APPLICATION_TAG_SIGNED_INT: 2,
-            BACNET_APPLICATION_TAG_REAL: 4,
-            BACNET_APPLICATION_TAG_CHARACTER_STRING: 7
-        }
-    };
+    ctor.enum = jest.requireActual('bacstack').enum;
     return ctor;
 });
 
@@ -75,7 +58,7 @@ describe('BacnetClient', () => {
         jest.useFakeTimers();
         process.env.NODE_ENV = 'development';
         process.env.NODE_CONFIG = JSON.stringify({
-            bacnet: { maxSegments: 112, maxAdpu: 5 },
+            bacnet: { maxSegments: 112, maxAdpu: 4 },
             polling: {
                 globalConcurrency: 1,
                 objectConcurrency: 2,
@@ -200,7 +183,44 @@ describe('BacnetClient', () => {
         const objects = await client.scanDevice({ address: '10.0.0.1', deviceId: 123 });
 
         expect(objects).toHaveLength(1);
+        const [listRequest, metadataRequest] = mockReadPropertyMultiple.mock.calls.map(([, requests]) => requests[0]);
+        expect(listRequest).toEqual({
+            objectId: { type: 8, instance: 123 },
+            properties: [{ id: 76 }]
+        });
+        expect(metadataRequest.properties.map((property) => property.id))
+            .toEqual([75, 77, 79, 28, 117, 85]);
         expect(objects[0].name).toBe('Zone Temp');
+        cleanup(client);
+    });
+
+    async function createLoopbackClient() {
+        const Bacstack = jest.requireActual('bacstack');
+        const transport = new (require('events').EventEmitter)();
+        transport.open = jest.fn();
+        transport.getMaxPayload = () => 1476;
+        transport.send = jest.fn((buffer, length, address) => {
+            transport.emit('message', buffer.subarray(0, length), address);
+        });
+        const stack = new Bacstack({ transport });
+        require('bacstack').mockReturnValueOnce(stack);
+        const { BacnetClient } = require('../src/bacnet_client');
+        const client = new BacnetClient({ runtimeState, bacnetConfig });
+        await client.ready;
+        return { client, stack, transport };
+    }
+
+    test('bacstack encodes Object_List array index zero for the discovery count', async () => {
+        const { client, stack, transport } = await createLoopbackClient();
+        const onRead = jest.fn();
+        stack.once('readProperty', onRead);
+        const count = client._readObjectListCount('192.0.2.1', 123);
+        const [buffer, length] = transport.send.mock.calls[0];
+        expect(buffer.subarray(length - 4, length)).toEqual(Buffer.from([0x19, 76, 0x29, 0]));
+        const [{ address, invokeId, request }] = onRead.mock.calls[0];
+        expect(request.property).toEqual({ id: 76, index: 0 });
+        stack.readPropertyResponse(address, invokeId, request.objectId, request.property, [{ type: 2, value: 5 }]);
+        await expect(count).resolves.toBe(5);
         cleanup(client);
     });
 
@@ -214,7 +234,7 @@ describe('BacnetClient', () => {
         ];
         mockReadProperty.mockImplementation((_addr, _objectId, propertyId, options, cb) => {
             expect(propertyId).toBe(76);
-            if (options.arrayIndex === 0) {
+            if (Number(options.arrayIndex) === 0) {
                 cb(null, buildReadPropertyResponse(allObjects.length, 0));
                 return;
             }
@@ -240,7 +260,7 @@ describe('BacnetClient', () => {
             '10.0.0.1',
             { type: 8, instance: 123 },
             76,
-            expect.objectContaining({ arrayIndex: 0 }),
+            expect.objectContaining({ arrayIndex: '0' }),
             expect.any(Function)
         );
         expect(mockReadProperty).toHaveBeenCalledWith(
@@ -373,6 +393,12 @@ describe('BacnetClient', () => {
 
         await client._pollDevice('114');
 
+        expect(mockReadPropertyMultiple).toHaveBeenCalledWith(
+            '192.168.1.10',
+            [{ objectId: { type: 2, instance: 202 }, properties: [{ id: 85 }, { id: 77 }] }],
+            expect.objectContaining({ maxSegments: 112, maxApdu: 4 }),
+            expect.any(Function)
+        );
         expect(handler).toHaveBeenCalledTimes(1);
         const [, values] = handler.mock.calls[0];
         expect(values['2_202']).toMatchObject({
@@ -423,6 +449,27 @@ describe('BacnetClient', () => {
         cleanup(client);
     });
 
+    test.each([
+        [0, 0x70],
+        [4, 0x74]
+    ])('bacstack encodes maxApdu %i and omits unspecified write priority', async (maxAdpu, expectedLimits) => {
+        process.env.NODE_CONFIG = JSON.stringify({ bacnet: { maxSegments: 112, maxAdpu } });
+        const { client, stack, transport } = await createLoopbackClient();
+        const onWrite = jest.fn();
+        stack.once('writeProperty', onWrite);
+
+        const write = client.writeProperty('192.0.2.1', { type: 2, instance: 1 }, 85, -7);
+        const [buffer, length] = transport.send.mock.calls[0];
+        expect(buffer[7]).toBe(expectedLimits);
+        expect(buffer.subarray(length - 4, length)).toEqual(Buffer.from([0x3e, 0x31, 0xf9, 0x3f]));
+        const [{ address, invokeId, request }] = onWrite.mock.calls[0];
+        expect(request.value.priority).toBe(16);
+        const { ConfirmedServiceChoice } = require('bacstack').enum;
+        stack.simpleAckResponse(address, ConfirmedServiceChoice.WRITE_PROPERTY, invokeId);
+        await expect(write).resolves.toBeUndefined();
+        cleanup(client);
+    });
+
     test('writeProperty infers BACnet type and resolves on success', async () => {
         mockWriteProperty.mockImplementation((_address, _objectId, _propertyId, values, _options, cb) => {
             cb(null, { ok: true, values });
@@ -439,7 +486,7 @@ describe('BacnetClient', () => {
             { type: 1, instance: 0 },
             85,
             [{ type: 1, value: 1 }],
-            expect.any(Object),
+            expect.objectContaining({ priority: 0 }),
             expect.any(Function)
         );
         expect(response.ok).toBe(true);
@@ -481,8 +528,8 @@ describe('BacnetClient', () => {
         client.client.emit('iAm', { deviceId: 99, address: '10.0.0.99' });
 
         expect(handler).toHaveBeenCalledWith({ deviceId: 99, address: '10.0.0.99' });
-        expect(client.requestOptions).toEqual({ maxSegments: 112, maxAdpu: 5 });
-        expect(client._buildRequestOptions(8)).toEqual({ maxSegments: 112, maxAdpu: 5, priority: 8 });
+        expect(client.requestOptions).toEqual({ maxSegments: 112, maxApdu: 4 });
+        expect(client._buildRequestOptions(8)).toEqual({ maxSegments: 112, maxApdu: 4, priority: 8 });
         cleanup(client);
     });
 
@@ -600,13 +647,28 @@ describe('BacnetClient', () => {
         const client = new BacnetClient({ runtimeState, bacnetConfig });
         await client.ready;
 
-        await expect(client.writeProperty('a', { type: 1, instance: 1 }, 85, 7)).resolves.toEqual([{ type: 2, value: 7 }]);
+        await expect(client.writeProperty('a', { type: 1, instance: 1 }, 85, 7)).resolves.toEqual([{ type: 3, value: 7 }]);
         await expect(client.writeProperty('a', { type: 1, instance: 1 }, 85, 7.5)).resolves.toEqual([{ type: 4, value: 7.5 }]);
-        await expect(client.writeProperty('a', { type: 1, instance: 1 }, 85, '42')).resolves.toEqual([{ type: 2, value: 42 }]);
+        await expect(client.writeProperty('a', { type: 1, instance: 1 }, 85, '42')).resolves.toEqual([{ type: 3, value: 42 }]);
         await expect(client.writeProperty('a', { type: 1, instance: 1 }, 85, '42.5')).resolves.toEqual([{ type: 4, value: 42.5 }]);
         await expect(client.writeProperty('a', { type: 1, instance: 1 }, 85, 'abc')).resolves.toEqual([{ type: 7, value: 'abc' }]);
         await expect(client.writeProperty('a', { type: 1, instance: 1 }, 85, true, undefined, 1)).resolves.toEqual([{ type: 1, value: 1 }]);
         await expect(client.writeProperty('a', { type: 1, instance: 1 }, 85, { bad: true })).rejects.toThrow('Unsupported value type');
+        cleanup(client);
+    });
+
+    test('writeProperty distinguishes inferred signed integers from explicit unsigned values', async () => {
+        mockWriteProperty.mockImplementation((_addr, _obj, _prop, values, _opts, cb) => cb(null, values));
+        const { BacnetClient } = require('../src/bacnet_client');
+        const client = new BacnetClient({ runtimeState, bacnetConfig });
+        await client.ready;
+
+        const objectId = { type: 2, instance: 1 };
+        await expect(client.writeProperty('a', objectId, 85, -7)).resolves.toEqual([{ type: 3, value: -7 }]);
+        await expect(client.writeProperty('a', objectId, 85, 7, 8, 2)).resolves.toEqual([{ type: 2, value: 7 }]);
+        expect(mockWriteProperty).toHaveBeenLastCalledWith(
+            'a', objectId, 85, [{ type: 2, value: 7 }], expect.objectContaining({ priority: 8 }), expect.any(Function)
+        );
         cleanup(client);
     });
 
