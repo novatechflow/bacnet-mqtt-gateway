@@ -76,7 +76,6 @@ class BacnetClient extends EventEmitter {
                 options.maxSegments = maxSegments;
             }
         }
-        // Keep the gateway's existing config key while passing bacstack's maxApdu option.
         if (config.has('bacnet.maxAdpu')) {
             const maxApdu = parseInt(config.get('bacnet.maxAdpu'), 10);
             if (!Number.isNaN(maxApdu)) {
@@ -428,7 +427,7 @@ class BacnetClient extends EventEmitter {
         return new Promise((resolve, reject) => {
             const objectId = { type: ObjectType.DEVICE, instance: deviceId };
             const options = this._buildRequestOptions();
-            options.arrayIndex = arrayIndex;
+            options.arrayIndex = arrayIndex === 0 ? '0' : arrayIndex;
             this.client.readProperty(deviceAddress, objectId, PropertyIdentifier.OBJECT_LIST, options, (error, value) => {
                 if (error) {
                     reject(error);
@@ -770,7 +769,6 @@ class BacnetClient extends EventEmitter {
             }
 
             const values = [{ type: bacnetType, value: bacnetValue }];
-            // An undefined priority makes bacstack encode an invalid priority field.
             const options = this._buildRequestOptions(priority ?? bacnet.enum.ASN1_NO_PRIORITY);
 
             this.client.writeProperty(deviceAddress, objectId, propertyId, values, options, (err, val) => {

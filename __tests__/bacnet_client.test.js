@@ -16,7 +16,6 @@ jest.mock('bacstack', () => {
         emitter.whoIs = mockWhoIs;
         return emitter;
     });
-    // Mock the transport, but exercise the enum API shipped by the installed bacstack.
     ctor.enum = jest.requireActual('bacstack').enum;
     return ctor;
 });
@@ -195,6 +194,32 @@ describe('BacnetClient', () => {
         cleanup(client);
     });
 
+    test('bacstack encodes Object_List array index zero for the discovery count', async () => {
+        const Bacstack = jest.requireActual('bacstack');
+        const transport = new (require('events').EventEmitter)();
+        transport.open = jest.fn();
+        transport.getMaxPayload = () => 1476;
+        transport.send = jest.fn((buffer, length, address) => {
+            transport.emit('message', buffer.subarray(0, length), address);
+        });
+        const stack = new Bacstack({ transport });
+        require('bacstack').mockReturnValueOnce(stack);
+        const { BacnetClient } = require('../src/bacnet_client');
+        const client = new BacnetClient({ runtimeState, bacnetConfig });
+        await client.ready;
+
+        const onRead = jest.fn();
+        stack.once('readProperty', onRead);
+        const count = client._readObjectListCount('192.0.2.1', 123);
+        const [buffer, length] = transport.send.mock.calls[0];
+        expect(buffer.subarray(length - 4, length)).toEqual(Buffer.from([0x19, 76, 0x29, 0]));
+        const [{ address, invokeId, request }] = onRead.mock.calls[0];
+        expect(request.property).toEqual({ id: 76, index: 0 });
+        stack.readPropertyResponse(address, invokeId, request.objectId, request.property, [{ type: 2, value: 5 }]);
+        await expect(count).resolves.toBe(5);
+        cleanup(client);
+    });
+
     test('scanDevice falls back to indexed object list reads when the full list is an incomplete subset', async () => {
         const allObjects = [
             { type: 3, instance: 136195 },
@@ -205,7 +230,7 @@ describe('BacnetClient', () => {
         ];
         mockReadProperty.mockImplementation((_addr, _objectId, propertyId, options, cb) => {
             expect(propertyId).toBe(76);
-            if (options.arrayIndex === 0) {
+            if (Number(options.arrayIndex) === 0) {
                 cb(null, buildReadPropertyResponse(allObjects.length, 0));
                 return;
             }
@@ -231,7 +256,7 @@ describe('BacnetClient', () => {
             '10.0.0.1',
             { type: 8, instance: 123 },
             76,
-            expect.objectContaining({ arrayIndex: 0 }),
+            expect.objectContaining({ arrayIndex: '0' }),
             expect.any(Function)
         );
         expect(mockReadProperty).toHaveBeenCalledWith(
